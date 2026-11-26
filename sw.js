@@ -1,8 +1,8 @@
 // Service worker: lets the site install as an app and keep working offline.
 // Everything is "network first": online you always get the latest files and data, and each response is saved.
 // Offline (or if the network is very slow) the last saved copy is used, including the latest config.json / data.json.
-const VER = 'v3', SHELL = 'shell-' + VER, DATA = 'data-' + VER, IMG = 'img-' + VER;
-const PRECACHE = ['./', 'index.html', 'lib.js', 'trophies.js', 'style.css', 'manifest.webmanifest', 'favicon.ico', 'logo.png',
+const VER = 'v4', SHELL = 'shell-' + VER, DATA = 'data-' + VER, IMG = 'img-' + VER;
+const PRECACHE = ['./', 'index.html', 'lib.js', 'trophies.js', 'top8.js', 'style.css', 'manifest.webmanifest', 'favicon.ico', 'logo.png',
                   'icons/icon-192.png', 'icons/icon-512.png', 'images/beat-medal.png'];
 const MAX_IMAGES = 500;   // lower than before: browsers count every cross-origin (opaque) image as several MB against the storage quota, whatever its real size
 
