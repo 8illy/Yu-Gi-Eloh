@@ -10,7 +10,29 @@
 const W = 1920, H = 1080, DEF_PROXY = 'https://wsrv.nl/?url={url}', TIMEOUT = 12000;
 const SANS = '"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif', SERIF = '"Iowan Old Style",Palatino,Georgia,serif';
 const GOLD = '#e0b13a';
-const TONE = r => r === 1 ? '#f0c551' : r === 2 ? '#d4dae6' : r === 3 ? '#d0905a' : '#8597c2';   // rank colour: gold, silver, bronze, steel
+const TONE = (r, acc) => r === 1 ? '#f0c551' : r === 2 ? '#d4dae6' : r === 3 ? '#d0905a' : acc;   // rank colour: gold, silver, bronze, then the theme colour
+
+// ---------- colour theme ----------
+// The background, glow, header line and the frames of places 4-8 take their colour from the winner's avatar.
+// (Reading the pixels needs a clean canvas, so for avatars that can't be read, and for greyscale art, the default blue theme is used.)
+const DEFAULT_THEME = { bg: ['#0a101c', '#15203a', '#0b1120'], glow: ['rgba(154,164,255,.22)', 'rgba(154,164,255,0)'], line: [GOLD, 'rgba(224,177,58,0)'], acc: '#8597c2', accDim: 'rgba(133,151,194,.35)', numDim: 'rgba(133,151,194,.4)' };
+function hue(r, g, b) { const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return Math.round((h * 60 + 360) % 360) }
+function themeFrom(img) {
+	if (!img) return DEFAULT_THEME;
+	let d; try { const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 48, 48); d = g.getImageData(0, 0, 48, 48).data } catch { return DEFAULT_THEME }
+	const N = 36, W8 = new Float64Array(N), R = new Float64Array(N), G = new Float64Array(N), B = new Float64Array(N); let tot = 0;
+	for (let i = 0; i < d.length; i += 4) {   // vote for a hue with every colourful, not-too-dark pixel; stronger colours count more
+		const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), v = mx / 255, s = mx ? (mx - mn) / mx : 0;
+		if (s < .28 || v < .22) continue;
+		const k = Math.floor(hue(r, g, b) / (360 / N)) % N, w = s * v; W8[k] += w; R[k] += r * w; G[k] += g * w; B[k] += b * w; tot += w;
+	}
+	if (tot < 40) return DEFAULT_THEME;   // greyscale or almost no colour
+	let best = 0, bs = -1; for (let k = 0; k < N; k++) { const sc = W8[k] + .5 * W8[(k + N - 1) % N] + .5 * W8[(k + 1) % N]; if (sc > bs) { bs = sc; best = k } }
+	let r = 0, g = 0, b = 0, w = 0; [best + N - 1, best, best + 1].forEach(k => { k %= N; r += R[k]; g += G[k]; b += B[k]; w += W8[k] });
+	r /= w; g /= w; b /= w; const H = hue(r, g, b), mx = Math.max(r, g, b), sat = mx ? (mx - Math.min(r, g, b)) / mx : 0, k = Math.min(1, sat / .8), S = Math.round(30 + 25 * k);
+	return { bg: [`hsl(${H},${S + 5}%,6%)`, `hsl(${H},${S}%,15%)`, `hsl(${H},${S + 5}%,7%)`], glow: [`hsla(${H},80%,60%,.28)`, `hsla(${H},80%,60%,0)`], line: [`hsl(${H},70%,64%)`, `hsla(${H},70%,64%,0)`],
+		acc: `hsl(${H},40%,70%)`, accDim: `hsla(${H},40%,70%,.35)`, numDim: `hsla(${H},40%,70%,.4)` };
+}
 
 // ---------- images ----------
 const proxy = () => { const s = typeof D === 'object' && D && D.settings; return s && s.graphicProxy != null ? String(s.graphicProxy) : DEF_PROXY };
@@ -73,8 +95,8 @@ function layout() {   // big #1 tile on the left; #2-#4 top right; #5-#8 below
 }
 const SIZES = [{ pad: 30, rank: 170, name: 84, elo: 46, r: 22, bw: 7 }, { pad: 18, rank: 104, name: 44, elo: 33, r: 16, bw: 5 }, { pad: 16, rank: 84, name: 34, elo: 27, r: 14, bw: 5 }];
 
-function tile(g, o, p, img) {
-	const z = SIZES[o.k], c = TONE(o.r), { x, y, w, h } = o;
+function tile(g, o, p, img, th) {
+	const z = SIZES[o.k], c = TONE(o.r, th.acc), { x, y, w, h } = o;
 	// picture (or a plain panel with initials when there is none)
 	g.save(); rrect(g, x, y, w, h, z.r); g.clip();
 	const bg = g.createLinearGradient(x, y, x + w, y + h); bg.addColorStop(0, '#1d2842'); bg.addColorStop(1, '#0c1322'); g.fillStyle = bg; g.fillRect(x, y, w, h);
@@ -84,11 +106,11 @@ function tile(g, o, p, img) {
 	const tp = g.createLinearGradient(0, y, 0, y + h * .3); tp.addColorStop(0, 'rgba(7,11,19,.55)'); tp.addColorStop(1, 'rgba(7,11,19,0)'); g.fillStyle = tp; g.fillRect(x, y, w, h * .3);
 	g.restore();
 	// frame
-	rrect(g, x + z.bw / 2, y + z.bw / 2, w - z.bw, h - z.bw, z.r - z.bw / 2); g.lineWidth = z.bw; g.strokeStyle = p ? c : 'rgba(133,151,194,.35)';
+	rrect(g, x + z.bw / 2, y + z.bw / 2, w - z.bw, h - z.bw, z.r - z.bw / 2); g.lineWidth = z.bw; g.strokeStyle = p ? c : th.accDim;
 	if (!p) g.setLineDash([14, 12]); g.stroke(); g.setLineDash([]);
 	// placement number
 	g.font = `italic 900 ${z.rank}px ${SANS}`; g.lineJoin = 'round'; g.lineWidth = Math.max(8, z.rank * .09); g.strokeStyle = 'rgba(0,0,0,.7)';
-	const nx = x + z.pad, ny = y + z.rank * .86 + 8; g.strokeText(o.r, nx, ny); g.fillStyle = p ? c : 'rgba(133,151,194,.4)'; g.fillText(o.r, nx, ny);
+	const nx = x + z.pad, ny = y + z.rank * .86 + 8; g.strokeText(o.r, nx, ny); g.fillStyle = p ? c : th.numDim; g.fillText(o.r, nx, ny);
 	if (!p) return;
 	// Elo plate and name
 	const elo = `${Math.round(p.elo)} Elo`, ph = Math.round(z.elo * 1.6);
@@ -115,10 +137,11 @@ async function build() {
 	const list = S.list.slice(0, 8), tiles = layout(), nf = info();
 	const logoEl = document.querySelector('img.logo');
 	const [logo, ...imgs] = await Promise.all([load(logoEl && logoEl.src ? logoEl.src : 'logo.png').catch(() => null), ...list.map(p => avatar(CFG.avatar(p.avatar)))]);
+	const th = themeFrom(imgs[0]);   // colours from the winner's avatar
 	const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
 	// background
-	const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0a101c'); bg.addColorStop(.55, '#15203a'); bg.addColorStop(1, '#0b1120'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-	const glow = g.createRadialGradient(W * .15, 0, 0, W * .15, 0, 900); glow.addColorStop(0, 'rgba(154,164,255,.22)'); glow.addColorStop(1, 'rgba(154,164,255,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+	const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, th.bg[0]); bg.addColorStop(.55, th.bg[1]); bg.addColorStop(1, th.bg[2]); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+	const glow = g.createRadialGradient(W * .15, 0, 0, W * .15, 0, 900); glow.addColorStop(0, th.glow[0]); glow.addColorStop(1, th.glow[1]); g.fillStyle = glow; g.fillRect(0, 0, W, H);
 	g.save(); g.globalAlpha = .05; g.strokeStyle = '#fff'; g.lineWidth = 2; for (let i = -H; i < W; i += 46) { g.beginPath(); g.moveTo(i, H); g.lineTo(i + H, 0); g.stroke() } g.restore();
 	// header: logo, title, period
 	let tx = 60;
@@ -130,9 +153,9 @@ async function build() {
 	g.shadowColor = 'transparent'; g.shadowBlur = 0;
 	if (nf.sub) { g.fillStyle = '#9fb0d0'; g.fillText(fit(g, nf.sub, maxR, 32, 500, SANS, 20), W - 60, 136) }
 	g.textAlign = 'left';
-	const ln = g.createLinearGradient(60, 0, W - 60, 0); ln.addColorStop(0, 'rgba(224,177,58,0)'); ln.addColorStop(.15, GOLD); ln.addColorStop(.85, GOLD); ln.addColorStop(1, 'rgba(224,177,58,0)'); g.fillStyle = ln; g.fillRect(60, 160, W - 120, 3);
+	const ln = g.createLinearGradient(60, 0, W - 60, 0); ln.addColorStop(0, th.line[1]); ln.addColorStop(.15, th.line[0]); ln.addColorStop(.85, th.line[0]); ln.addColorStop(1, th.line[1]); g.fillStyle = ln; g.fillRect(60, 160, W - 120, 3);
 	// tiles
-	tiles.forEach(o => tile(g, o, list[o.r - 1], imgs[o.r - 1]));
+	tiles.forEach(o => tile(g, o, list[o.r - 1], imgs[o.r - 1], th));
 	let clean = true; try { g.getImageData(0, 0, 1, 1) } catch { clean = false }   // throws if any picture was loaded in a way that stops the canvas being saved
 	return { cv, clean, label: nf.label, count: list.length };
 }
