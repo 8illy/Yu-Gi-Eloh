@@ -409,7 +409,7 @@
       "description": "Lost 50 ELO in a single Event",
         "earn": { "type": "milestone", "stat": "eloLoss", "levels": [60] },
       "look": {
-		      "plate": "-{value}",
+		      "plate": "-{value} ELO",
         "shape": "ring",
         "palette": "obsidian",
         "inner": {
@@ -424,7 +424,7 @@
       "description": "Gained 50 ELO in a single Event",
         "earn": { "type": "milestone", "stat": "eloGain", "levels": [60] },
       "look": {
-		      "plate": "{value}",
+		      "plate": "+{value} ELO",
         "shape": "ring",
         "palette": "platinum",
         "inner": {
@@ -464,7 +464,154 @@
         "plate": "{value}",
         "ribbon": "split-teal"
       }
+    },
+	
+	{
+    "id": "ultimateSlayer",
+    "title": "Ultimate Slayer",
+    "description": "Beat {opponent} while they were #1 in {format}, knocking them off the top spot",
+    "earn": {
+      "type": "rankDrop",
+      "fromRank": 1,
+      "toRank": 2,
+      "minEvents": 4
+    },
+    "look": {
+      "shape": "hexagon",
+      "palette": "ruby",
+       "inner": {
+          "type": "image",
+          "src": "https://images.ygoprodeck.com/images/cards_cropped/2263869.jpg"
+        },
+	  
+      "ribbon": {
+        "design": "striped",
+        "left": "#a8364a",
+        "right": "#7a2434",
+        "accent": "#ffd34d"
+      }
     }
+  },
+  
+  {
+    "id": "double-loss-gain",
+    "title": "Magic Cylinder",
+    "description": "Gained Elo from a double loss",
+    "earn": {
+      "type": "match",
+      "result": "dl",
+      "minGain": 0.001
+    },
+    "look": {
+      "shape": "circle",
+      "palette": "silver",
+       "inner": {
+          "type": "image",
+          "src": "https://images.ygoprodeck.com/images/cards_cropped/62279055.jpg"
+        },
+      "ribbon": {
+        "design": "solid",
+        "color": "#5b6b8c"
+      }
+    }
+  },
+  
+  {
+    "id": "rollercoaster",
+    "title": "Pendulum Paradox",
+    "description": "First and Last in consecutive events",
+    "earn": {
+      "type": "eventSwing",
+      "direction": "either",
+      "minPlayers": 4
+    },
+    "look": {
+      "shape": "hexagon",
+      "palette": "platinum",
+      "inner": {
+          "type": "image",
+          "src": "https://images.ygoprodeck.com/images/cards_cropped/38203732.jpg"
+        },
+      "ribbon": {
+        "design": "striped",
+        "left": "#2f7ea8",
+        "right": "#1f5a7a",
+        "accent": "#ffd34d"
+      }
+    }
+  },
+  
+  {
+    "id": "timeWizard",
+    "title": "Time Wizard",
+    "description": "Two double losses in one event",
+    "earn": {
+      "type": "eventResult",
+      "minDoubleLosses": 2
+    },
+    "look": {
+      "shape": "octagon",
+      "palette": "bronze",
+      "inner": {
+          "type": "image",
+          "src": "https://images.ygoprodeck.com/images/cards_cropped/71625222.jpg"
+        },
+      "ribbon": {
+        "design": "solid",
+        "color": "#6b3a1a"
+      }
+    }
+  },
+  
+  {
+    "id": "wonButLoseElo",
+    "title": "But at what Cost?",
+    "description": "Won {event}, but Lost Elo",
+    "earn": {
+      "type": "eventResult",
+      "rank": 1,
+      "minEloLoss": 0.001
+    },
+    "look": {
+      "shape": "seal",
+      "palette": "silver",
+      "inner": {
+          "type": "image",
+          "src": "https://images.ygoprodeck.com/images/cards_cropped/57585212.jpg"
+        },
+      "plate": "{change}",
+      "ribbon": {
+        "design": "solid",
+        "color": "#4b5368"
+      }
+    }
+  },
+  
+  {
+    "id": "heartOfTheUnderdog",
+    "title": "Heart of the Underdog",
+    "description": "Beat an opponent who was rated 200 Elo above you",
+    "earn": {
+      "type": "match",
+      "result": "win",
+      "opponentAhead": 200
+    },
+    "look": {
+      "shape": "seal",
+      "palette": "gold",
+       "inner": {
+          "type": "image",
+          "src": "https://images.ygoprodeck.com/images/cards_cropped/35762283.jpg"
+        },
+      "plate": "+{gap}",
+      "ribbon": {
+        "design": "striped",
+        "left": "#f08a3c",
+        "right": "#c4621c",
+        "accent": "#222222"
+      }
+    }
+  }
   ]
 }
 }

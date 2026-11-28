@@ -144,10 +144,10 @@ function T_medal(look,TR,hit){
 
 // ---------- stats ----------
 const T_LABEL={matchWins:'Match wins',matches:'Matches played',byes:'Byes',events:'Events played',eventWins:'Event wins',podiums:'Podium finishes',winStreak:'Win streak',loseStreak:'Loss streak',eventWinStreak:'Event win streak',eloGain:'Elo gained in one event',eloLoss:'Elo lost in one event',elo:'Elo'};
-// Net Elo change per event for one player, oldest first: [{id, d, delta}] (events that were not rated are left out)
+// Net Elo change per event for one player, oldest first: [{id, d, delta (rounded), raw}] (events that were not rated are left out)
 const T_evElo=(id,X)=>X.once('evElo|'+id,()=>{const m=new Map();
  X.EP.forEach(L=>L.forEach(x=>{const c=x.p1===id?x.d1:x.p2===id?x.d2:undefined;if(c==null)return;const e=m.get(x.event)||{id:x.event,d:x.date,delta:0};e.delta+=c;m.set(x.event,e)}));
- return[...m.values()].map(e=>({...e,delta:Math.round(e.delta)})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0)});
+ return[...m.values()].map(e=>({...e,raw:e.delta,delta:Math.round(e.delta)})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0)});
 const T_cnt=a=>a.map((d,i)=>({d,v:i+1}));
 const T_won=(m,id)=>(m.result==='p1'&&m.p1===id)||(m.result==='p2'&&m.p2===id);
 // Series stats: a chronological list of {d: date, v: value reached}. A milestone level is reached on the first date v >= level.
@@ -198,19 +198,71 @@ const T_EARN={
    const o=X.SA.P[bp],v={player:o?o.name:'#'+bp,avatar:o&&o.avatar!=null?CFG.avatar(o.avatar):''};
    return[{d:w.date,idx:i,n:e.players.length,value:T_tpl(e.value||'',v),vars:v}]})},
  eventResult:{   // a result at a single event: placing, unbeaten, minimum wins, minimum field size
-  prep:e=>{['rank','maxRank','minPlayers','minWins','minEloGain','minEloLoss'].forEach(k=>{if(e[k]!=null&&!Number.isFinite(e[k]))throw Error(`earn.${k} must be a number`)});
-   if(e.rank==null&&e.maxRank==null&&e.minPlayers==null&&e.minWins==null&&e.minEloGain==null&&e.minEloLoss==null&&!e.unbeaten)throw Error('eventResult needs at least one of: rank, maxRank, minPlayers, minWins, unbeaten, minEloGain, minEloLoss');
+  prep:e=>{['rank','maxRank','minPlayers','minWins','minEloGain','minEloLoss','minDoubleLosses'].forEach(k=>{if(e[k]!=null&&!Number.isFinite(e[k]))throw Error(`earn.${k} must be a number`)});
+   if(e.rank==null&&e.maxRank==null&&e.minPlayers==null&&e.minWins==null&&e.minEloGain==null&&e.minEloLoss==null&&e.minDoubleLosses==null&&!e.unbeaten)throw Error('eventResult needs at least one of: rank, maxRank, minPlayers, minWins, unbeaten, minEloGain, minEloLoss, minDoubleLosses');
    return{...e,show:e.show==='all'?'all':'first'}},
   run:(e,id,X)=>{const ok=[];
    X.SA.events.forEach(ev=>{const s=ev.standings.find(s=>s.p===id);if(!s)return;
     if(e.rank!=null&&s.r!==e.rank)return;if(e.maxRank!=null&&s.r>e.maxRank)return;if(e.minPlayers!=null&&ev.standings.length<e.minPlayers)return;
-    const ch=(X.evElo(id).find(x=>x.id===ev.id)||{}).delta;
-    if(e.minEloGain!=null&&!(ch>=e.minEloGain))return;if(e.minEloLoss!=null&&!(-ch>=e.minEloLoss))return;
-    if(e.unbeaten||e.minWins!=null){const ms=X.SA.matches.filter(m=>m.event===ev.id&&m.result!=='bye'&&(m.p1===id||m.p2===id)),w=ms.filter(m=>T_won(m,id)).length;
-     if(e.unbeaten&&w<ms.length)return;if(w<(e.minWins??1))return}
+    const ed=X.evElo(id).find(x=>x.id===ev.id)||{},ch=ed.delta;
+    if(e.minEloGain!=null&&!(ed.raw>=e.minEloGain))return;if(e.minEloLoss!=null&&!(-ed.raw>=e.minEloLoss))return;
+    if(e.unbeaten||e.minWins!=null||e.minDoubleLosses!=null){const ms=X.SA.matches.filter(m=>m.event===ev.id&&m.result!=='bye'&&(m.p1===id||m.p2===id)),w=ms.filter(m=>T_won(m,id)).length;
+     if(e.unbeaten&&w<ms.length)return;if((e.unbeaten||e.minWins!=null)&&w<(e.minWins??1))return;
+     if(e.minDoubleLosses!=null&&ms.filter(m=>m.result==='dl').length<e.minDoubleLosses)return}
     ok.push({ev,ch})});
    const mk=({ev,ch})=>({d:ev.date,idx:0,n:1,value:T_tpl(e.value||'',{}),vars:{event:evName(ev),count:ok.length,change:ch==null?'':(ch>0?'+':'')+ch}});
+   return e.show==='all'?ok.map(mk):ok.slice(0,1).map(mk)}},
+ match:{   // one match: its result, the Elo gained or lost in it, and how the opponent's rating compared (ratings as they were just before the match)
+  prep:e=>{const R=['win','loss','dl','any'];if(e.result!=null&&!R.includes(e.result))throw Error(`earn.result must be one of: ${R.join(', ')}`);
+   ['minGain','minLoss','opponentAhead','opponentBehind','times'].forEach(k=>{if(e[k]!=null&&!Number.isFinite(e[k]))throw Error(`earn.${k} must be a number`)});
+   if(e.result==null&&e.minGain==null&&e.minLoss==null&&e.opponentAhead==null&&e.opponentBehind==null)throw Error('a match trophy needs at least one of: result, minGain, minLoss, opponentAhead, opponentBehind');
+   return{...e,result:e.result||'any',times:Math.max(1,Math.floor(e.times||1)),show:e.show==='all'?'all':'first'}},
+  run:(e,id,X)=>{const ev=X.once('evmap',()=>new Map(X.SA.events.map(x=>[x.id,x]))),hits=[];
+   X.EP.forEach(L=>L.forEach(m=>{
+    if(m.result==='bye')return;const first=m.p1===id;if(!first&&m.p2!==id)return;
+    const opp=first?m.p2:m.p1,o=X.SA.P[opp];if(opp==null||(o&&o.guest))return;
+    const won=T_won(m,id),dl=m.result==='dl';
+    if(e.result==='win'&&!won)return;if(e.result==='dl'&&!dl)return;if(e.result==='loss'&&(won||dl))return;
+    const r=first?m.r1:m.r2,d=first?m.d1:m.d2,orr=first?m.r2:m.r1,od=first?m.d2:m.d1,pre=r-(d||0),opre=orr-(od||0);   // ratings before the match
+    if(e.minGain!=null&&!(d>=e.minGain))return;if(e.minLoss!=null&&!(-d>=e.minLoss))return;
+    if(e.opponentAhead!=null&&!(opre-pre>=e.opponentAhead))return;if(e.opponentBehind!=null&&!(pre-opre>=e.opponentBehind))return;
+    hits.push({m,d,gap:Math.round(opre-pre),opp:o?o.name:'#'+opp})}));
+   hits.sort((a,b)=>a.m.date<b.m.date?-1:a.m.date>b.m.date?1:0);
+   const mk=h=>({d:h.m.date,idx:0,n:1,value:T_tpl(e.value||'',{}),vars:{opponent:h.opp,change:h.d==null?'':(Math.round(h.d)>0?'+':'')+Math.round(h.d),gap:h.gap,event:evName(ev.get(h.m.event)||{date:h.m.date}),count:hits.length}});
+   return e.show==='all'?hits.slice(e.times-1).map(mk):hits.slice(e.times-1,e.times).map(mk)}},
+ rankDrop:{   // won a match against the player in place "fromRank" of the format's ranking, who was in place "toRank" or lower once that round was over (defaults: #1 -> #2 or lower)
+  prep:e=>{['fromRank','toRank','minEvents'].forEach(k=>{if(e[k]!=null&&!(Number.isInteger(e[k])&&e[k]>0))throw Error(`earn.${k} must be a whole number above 0`)});
+   const f=e.fromRank||1,t=e.toRank||f+1;if(t<=f)throw Error('earn.toRank must be a larger number than earn.fromRank (it is the place they drop to, or any lower place)');
+   return{...e,fromRank:f,toRank:t,minEvents:e.minEvents==null?4:e.minEvents,show:e.show==='all'?'all':'first'}},
+  run:(e,id,X)=>{const ok=T_rankDrops(X).filter(r=>r.w===id&&r.from===e.fromRank&&r.to>=e.toRank&&r.evIdx>=e.minEvents);
+   const mk=r=>({d:r.date,idx:0,n:1,value:T_tpl(e.value||'',{}),vars:{opponent:(X.SA.P[r.l]||{}).name||'#'+r.l,format:r.format,event:evName(r.event),count:ok.length}});
+   return e.show==='all'?ok.map(mk):ok.slice(0,1).map(mk)}},
+ eventSwing:{   // from last place at one event to first at the next one you played (or the other way round)
+  prep:e=>{const D=['up','down','either'];if(e.direction!=null&&!D.includes(e.direction))throw Error(`earn.direction must be one of: ${D.join(', ')} (up = last then first, down = first then last)`);
+   if(e.minPlayers!=null&&!Number.isFinite(e.minPlayers))throw Error('earn.minPlayers must be a number');
+   return{...e,direction:e.direction||'either',minPlayers:e.minPlayers==null?4:e.minPlayers,show:e.show==='all'?'all':'first'}},
+  run:(e,id,X)=>{const A=X.SA.events.filter(ev=>ev.standings.some(s=>s.p===id)),
+    pos=ev=>{if(ev.standings.length<e.minPlayers)return null;const s=ev.standings.find(x=>x.p===id),mx=Math.max(...ev.standings.map(x=>x.r));return s.r===1?'first':mx>1&&s.r===mx?'last':'mid'},ok=[];
+   for(let i=1;i<A.length;i++){const a=pos(A[i-1]),b=pos(A[i]);
+    if((e.direction!=='down'&&a==='last'&&b==='first')||(e.direction!=='up'&&a==='first'&&b==='last'))ok.push({ev:A[i],prev:A[i-1],up:a==='last'})}
+   const mk=h=>({d:h.ev.date,idx:0,n:1,value:T_tpl(e.value||'',{}),vars:{event:evName(h.ev),previous:evName(h.prev),change:h.up?'Last to 1st':'1st to last',count:ok.length}});
    return e.show==='all'?ok.map(mk):ok.slice(0,1).map(mk)}}};
+
+// For "rankDrop": replays every format round by round, keeping everyone's rating, and records each decisive match with the loser's place
+// at the start of its round and at the end of it (all the round's matches are played before places are compared).
+// (Same rules as the leaderboard: guests are not ranked; equal rounded ratings share a place.)
+const T_rankDrops=X=>X.once('rankDrops',()=>{const out=[];
+ X.PD.forEach((pd,pi)=>{const R={},by=new Map(),fmt=X.PP[pi]?pname(X.PP[pi]):'All time';
+  pd.matches.forEach(m=>{if(m.result==='bye'||m.r1==null)return;let r=by.get(m.event);if(!r)by.set(m.event,r=new Map());if(!r.has(m.round))r.set(m.round,[]);r.get(m.round).push(m)});
+  const rk=id=>{const v=Math.round(R[id]);let n=1;for(const k in R)if(Math.round(R[k])>v)n++;return n},ranked=id=>R[id]!=null;
+  pd.events.forEach((ev,ei)=>{
+   ev.standings.forEach(s=>{const u=X.SA.P[s.p];if(R[s.p]==null&&!(u&&u.guest))R[s.p]=CFG.start});
+   const rounds=by.get(ev.id);if(!rounds)return;
+   [...rounds.keys()].sort((a,b)=>a-b).forEach(rn=>{const ms=rounds.get(rn),dec=[];
+    ms.forEach(m=>{if((m.result==='p1'||m.result==='p2')&&ranked(m.p1)&&ranked(m.p2)){const l=m.result==='p1'?m.p2:m.p1;dec.push({m,w:m.result==='p1'?m.p1:m.p2,l,from:rk(l)})}});   // places at the start of the round
+    ms.forEach(m=>{if(ranked(m.p1))R[m.p1]=m.r1;if(ranked(m.p2))R[m.p2]=m.r2});                                                                           // play the whole round
+    dec.forEach(x=>out.push({w:x.w,l:x.l,from:x.from,to:rk(x.l),evIdx:ei+1,round:rn,date:x.m.date,event:ev,format:fmt}))})})});   // places at the end of it
+ return out});
 
 // ---------- loading config ----------
 // Trophies written with the old keys (matchWinMilestones, eventWinMilestones, eloMilestones, beatMedals, medalColors, ribbonColors)
@@ -245,17 +297,17 @@ function T_norm(T){
 
 // ---------- runtime ----------
 // Trophies are all-time achievements, independent of the selected period
-let TR=null,PT=[],EP=[];
+let TR=null,PT=[],EP=[],PD=[],PP=[];   // PD: the derive() result of each format, PP: the formats themselves (PP is [] when the data has no formats, and PD is then all of the data)
 const pname=p=>p.name||new Date(p.end+'T12:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
 function calcPT(){
  TR=D.trophies?T_norm(D.trophies):null;
- const per=periodList(D),today=new Date().toISOString().slice(0,10);
- EP=per.length?per.map(p=>derive(D,p).matches):[SA.matches];
- PT=per.filter(p=>p.end&&p.end<today).map(p=>{const L=derive(D,p).list;
+ const per=periodList(D),today=new Date().toISOString().slice(0,10),ds=per.map(p=>derive(D,p));
+ PP=per;PD=per.length?ds:[SA];EP=PD.map(x=>x.matches);
+ PT=per.map((p,i)=>({p,d:ds[i]})).filter(({p})=>p.end&&p.end<today).map(({p,d})=>{const L=d.list;
   return{p,L,rk:Object.fromEntries(L.map(x=>[x.id,1+L.filter(y=>Math.round(y.elo)>Math.round(x.elo)).length]))}})}
 function trophies(id){
  if(!TR)return[];
- const memo={},X={SA,EP,PT,once:(k,f)=>memo[k]??=f(),evElo:i=>T_evElo(i,X),series:(s,i)=>X.once(s+'|'+i,()=>T_STAT[s](i,X))},out=[];
+ const memo={},X={SA,EP,PT,PD,PP,once:(k,f)=>memo[k]??=f(),evElo:i=>T_evElo(i,X),series:(s,i)=>X.once(s+'|'+i,()=>T_STAT[s](i,X))},out=[];
  TR.defs.forEach(def=>{let hits;
   try{hits=T_EARN[def.earn.type].run(def.earn,id,X)}catch(e){console.error('trophy '+def.id,e);return}
   hits.forEach(h=>{const v={...h.vars,value:h.value,date:fmtDate(h.d)};
@@ -266,7 +318,7 @@ function trophies(id){
 // For trophy-gallery.html: every definition drawn at each of its levels, without needing any match data
 function trophyPreviews(cfg){
  const TR=T_norm(cfg||{}),ph='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 62"><rect width="62" height="62" fill="#46506a"/><circle cx="31" cy="24" r="10" fill="#8e9ab8"/><path d="M10 62c2-16 12-22 21-22s19 6 21 22z" fill="#8e9ab8"/></svg>'),
-  mk=(def,h)=>{const v={player:'Player',avatar:ph,format:'Season 1',event:'Friday Night Locals',stat:'',...h.vars,value:h.value||'',date:'1 Jan 26'};
+  mk=(def,h)=>{const v={player:'Player',avatar:ph,format:'Season 1',event:'Friday Night Locals',previous:'Previous event',opponent:'Opponent',change:'+12',gap:'200',count:'1',stat:'',...h.vars,value:h.value||'',date:'1 Jan 26'};
   return{title:T_tpl(h.title||def.title,v),svg:T_medal(def.look,TR,{...h,vars:v})}};
  return TR.defs.map(def=>{const e=def.earn,H=[];
   if(e.type==='periodRank')e.ranks.forEach(r=>H.push({idx:r-1,n:e.ranks.length,value:T_tpl(e.value||'#{rank}',{rank:r}),vars:{rank:r}}));
