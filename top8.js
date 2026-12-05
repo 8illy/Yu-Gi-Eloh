@@ -1,5 +1,5 @@
 // Top 8 graphic for whatever the Format selector currently shows (a format, a calendar month, a custom date range or all time).
-// Drawn on a 1920x1080 canvas, shown in a dialog, and saved as a PNG. Needs the page globals D, S, curPer, periodLabel, fmtDate, CFG from index.html / lib.js.
+// Drawn on a 1920x1080 canvas, shown in a dialog, and saved as a PNG. Needs the page globals D, S, curPer, periodName, fmtDate, CFG from index.html / lib.js.
 //
 // Saving a PNG needs a "clean" canvas, but the card-art host (images.ygoprodeck.com) does not allow its images to be used that way.
 // So the avatars are fetched through an image proxy that does (default below). In config.json -> settings you can change it:
@@ -125,10 +125,12 @@ function tile(g, o, p, img, th) {
 
 function info() {   // what the graphic says about the selection
 	const p = curPer(), ds = S.events.map(e => e.date).sort();
-	const range = p => p.end && !p.live && p.end === p.start ? fmtDate(p.start) : `${fmtDate(p.start)} – ${p.end && !p.live ? fmtDate(p.end) : 'present'}`;
+	const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+	// a format, month or range that has not finished yet runs up to today, so a picture viewed later still says when it was made
+	const range = p => { const end = p.end && p.end < today ? p.end : today; return end === p.start ? fmtDate(p.start) : `${fmtDate(p.start)} – ${fmtDate(end)}` };
 	let label, sub = '';
 	if (PER === 'custom') { label = range(p); sub = 'Custom range' }          // a custom range is named by its dates
-	else if (p) { label = periodLabel(p); sub = range(p) }                     // a format or a month: its name, then its dates
+	else if (p) { label = periodName(p); sub = range(p) }                      // a format or a month: its real name (not "Current Format", which would go stale), then its dates
 	else { label = 'All time'; if (ds.length) sub = `${fmtDate(ds[0])} – ${fmtDate(ds.at(-1))}` }
 	return { label, sub };
 }

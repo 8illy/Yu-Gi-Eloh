@@ -1,9 +1,9 @@
 // Shared by the public site and /admin. All stats are derived from the data; nothing is stored.
 // Built-in fallbacks only. The real values live in data/config.json -> settings (see applySettings).
-const CFG={start:1500,pts:3,K:32,kNew:48,newN:10,dl:'draw',byeAvatar:'39526584',newPlayerAvatar:'38723936',guestPrefix:'9900',avatar:a=>`https://images.ygoprodeck.com/images/cards_cropped/${encodeURIComponent(a)}.jpg`};
+const CFG={currentLabel:'Current Format',start:1500,pts:3,K:32,kNew:48,newN:10,dl:'draw',byeAvatar:'39526584',newPlayerAvatar:'38723936',guestPrefix:'9900',avatar:a=>`https://images.ygoprodeck.com/images/cards_cropped/${encodeURIComponent(a)}.jpg`};
 // Copies config.json settings into CFG
 function applySettings(s={}){
- const m={startRating:'start',winPoints:'pts',kFactor:'K',kFactorProvisional:'kNew',provisionalMatches:'newN',doubleLoss:'dl',byeAvatar:'byeAvatar',newPlayerAvatar:'newPlayerAvatar',guestIdPrefix:'guestPrefix'};
+ const m={startRating:'start',winPoints:'pts',kFactor:'K',kFactorProvisional:'kNew',provisionalMatches:'newN',doubleLoss:'dl',byeAvatar:'byeAvatar',newPlayerAvatar:'newPlayerAvatar',guestIdPrefix:'guestPrefix',currentFormatLabel:'currentLabel'};
  if(s.dataUrl)DATA_URL=s.dataUrl;
  for(const k in m)if(s[k]!=null)CFG[m[k]]=s[k];
  if(s.avatarUrl)CFG.avatar=a=>s.avatarUrl.replace('{id}',encodeURIComponent(a));
@@ -68,7 +68,11 @@ function derive(d,per=null){
 function download(txt,name='data.json'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));l.download=name;l.click()}
 // Ranking periods: {start, end?, name?}; no end = ongoing. per=null means all time.
 const inPeriod=(p,date)=>!p||(date>=p.start&&(!p.end||date<=p.end));
-const periodLabel=p=>p.name||`${fmtDate(p.start)} to ${p.end?fmtDate(p.end):'present'}`;
+// The name written in data.json (or the dates, if the period has no name). Use this where the real name is wanted.
+const periodName=p=>p.name||`${fmtDate(p.start)} to ${p.end?fmtDate(p.end):'present'}`;
+// What the site shows: the period that today falls in is called settings.currentFormatLabel ("Current Format" by default, "" to turn this off)
+// and goes back to its real name once its dates are over. Months and custom ranges are never "current".
+const periodLabel=p=>{const d=typeof D!=='undefined'&&D;return d&&CFG.currentLabel&&p===periodFor(d,new Date().toISOString().slice(0,10))?CFG.currentLabel:periodName(p)};
 const periodList=d=>[...(d.periods||[])].sort((a,b)=>b.start.localeCompare(a.start));
 const periodFor=(d,date)=>periodList(d).find(p=>inPeriod(p,date))||null;
 // Default event name from the date, e.g. "Friday Night Locals"

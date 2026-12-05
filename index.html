@@ -1,5 +1,5 @@
 <!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Yu-Gi-Eloh!</title><link rel=manifest href="manifest.webmanifest"><meta name=theme-color content="#151e2f"><link rel=apple-touch-icon href="icons/icon-192.png"><meta name=mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-capable content=yes><link rel=icon href="favicon.ico"><link rel=stylesheet href=style.css><style>@media(max-width:600px){.row.selbar{flex-direction:column;align-items:flex-end}.selbar .seg{order:-1}.selbar .dr{order:1}}.seg{display:inline-flex;border:1px solid rgba(255,255,255,.28);border-radius:8px;overflow:hidden}.seg button{background:transparent;color:inherit;border:0;border-radius:0;padding:.35em .75em;font:inherit;cursor:pointer;opacity:.65}.seg button[aria-pressed=true]{opacity:1;background:rgba(255,255,255,.16);font-weight:600}</style></head><body class=nosel>
-<header><a href="#/"><img class=logo src="logo.png" alt="Yu-Gi-Eloh!"></a><nav><a href="#/">Leaderboard</a><a href="#/events">Events</a><a href="#/winners">Format Winners</a><a href="#/packs">Winners Packs</a></nav></header>
+<header><a href="#/" data-home><img class=logo src="logo.png" alt="Yu-Gi-Eloh!"></a><nav><a href="#/" data-home>Leaderboard</a><a href="#/events">Events</a><a href="#/winners">Format Winners</a><a href="#/packs">Winners Packs</a></nav></header>
 <main id=app>Loading…</main>
 <script src=lib.js?v=2></script>
 <script src=trophies.js?v=1></script>
@@ -11,6 +11,23 @@ let D,S,SA,PER,PV,PMODE='periods';   // PMODE: the Format list shows the ranking
 const CUS={start:'',end:''};
 const customDefaults=()=>{const ds=D.events.map(e=>e.date).sort();return{start:ds[0]||'',end:ds.at(-1)||''}};
 const customPer=()=>({name:'Custom',start:CUS.start||customDefaults().start,end:CUS.end});
+// The leaderboard's period lives in the URL, so a link can be shared:
+//   #/ranking/all   #/ranking/2026-03 (a calendar month)   #/ranking/2026-04-01 (the format that starts that day)   #/ranking/custom/2025-01-01/2025-06-30 (end optional)
+// A bare #/ is the default (latest format). Player, event and other pages keep their own URLs and are not affected.
+let PICKED=false;   // a period was chosen (by the person or by a link); until then the Leaderboard links just say #/
+const DATE_RE=/^\d{4}-\d\d-\d\d$/;
+const boardHash=()=>PER==='all'?'#/ranking/all':PER==='custom'?'#/ranking/custom/'+(CUS.start||customDefaults().start)+(CUS.end?'/'+CUS.end:''):'#/ranking/'+(/^m:/.test(PER)?PER.slice(2):PER);
+const onBoard=()=>{const pg=location.hash.split('/')[1];return !pg||pg==='ranking'};
+const syncUrl=()=>{PICKED=true;if(onBoard()){const h=boardHash();if(location.hash!==h)history.replaceState(null,'',h)}};   // replaceState: no extra history entries and no page reload
+function routePeriod(){   // reads #/ranking/... into PER / PMODE / CUS; true if the selection changed
+ const[,pg,a,b,c]=location.hash.split('/');if(pg!=='ranking'||!D)return false;
+ const old=PER+'|'+PMODE+'|'+CUS.start+'|'+CUS.end;let per=null,mode=PMODE;
+ if(a==='all'){per='all';mode='periods'}
+ else if(a==='custom'&&DATE_RE.test(b||'')&&(!c||DATE_RE.test(c))){per='custom';mode='periods';CUS.start=b;CUS.end=c||''}
+ else if(/^\d{4}-(0[1-9]|1[0-2])$/.test(a||'')){per='m:'+a;mode='months'}
+ else if(DATE_RE.test(a||'')&&periodList(D).some(p=>p.start===a)){per=a;mode='periods'}
+ if(per==null)return false;   // not a period this site knows: leave the selection alone
+ PER=per;PMODE=mode;PICKED=true;return old!==PER+'|'+PMODE+'|'+CUS.start+'|'+CUS.end}
 // Calendar months, as ranking periods: one for every month that has at least one event, newest first. Elo starts fresh each month, like any format.
 const MP=ym=>{const[y,m]=ym.split('-').map(Number),end=`${ym}-${String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0')}`;
  return{name:fmtDate(ym+'-01','MMM YYYY'),start:ym+'-01',end,month:true,live:end>=new Date().toISOString().slice(0,10)}};
@@ -113,11 +130,12 @@ const winners=()=>{const today=new Date().toISOString().slice(0,10),done=perList
   return L.filter(x=>Math.round(x.elo)===top).map(x=>`<a class=wcard href="#/player/${x.id}"><span class=wframe>${av(x)}</span><span class=wplate><small>${esc(periodLabel(p))} winner</small><b>${esc(x.name)}</b><span class=welo>Elo ${top}</span></span></a>`)});
  return `<div class=row style="justify-content:space-between;align-items:center"><h2>Format Winners</h2>${modeToggle()}</div>`+(cards.length?`<div class=wgrid>${cards.join('')}</div>`:`<div class=card>No ${PMODE==='months'?'months':'formats'} have finished yet.</div>`)};
 function view(){const[,pg,id]=location.hash.split('/');
+ document.querySelectorAll('[data-home]').forEach(a=>a.setAttribute('href',PICKED?boardHash():'#/'));
  $('#app').innerHTML=(OFFLINE_SINCE?`<div class="card offline">You're offline. Showing the data last saved on this device${OFFLINE_SINCE>1?` (${fmtDate(new Date(OFFLINE_SINCE).toISOString().slice(0,10))})`:''}.</div>`:'')+(CONFIG_ERROR?`<div class="card err">${esc(CONFIG_ERROR)}</div>`:'')+(pg==='player'?player(id):pg==='event'?event(decodeURIComponent(id)):pg==='events'?events():pg==='winners'?winners():pg==='packs'?packs():board());document.querySelectorAll('.dt').forEach(el=>dtDraw(el.dataset.t));scrollTo(0,0)}
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-loadData().then(d=>{D=d;SA=derive(d);calcPT();const ps=perList();PER=ps.length?perKey(ps[0]):'all';calc();view()}).catch(e=>$('#app').textContent=navigator.onLine===false?"You're offline and this device has no saved copy of the data yet. Connect once, open the app, and it will work offline from then on.":'Could not load '+DATA_URL+' ('+e.message+'). If you are running the files locally, serve the folder over HTTP rather than opening the file directly.');
-addEventListener('hashchange',()=>D&&view());
+loadData().then(d=>{D=d;SA=derive(d);calcPT();const ps=perList();PER=ps.length?perKey(ps[0]):'all';routePeriod();calc();view()}).catch(e=>$('#app').textContent=navigator.onLine===false?"You're offline and this device has no saved copy of the data yet. Connect once, open the app, and it will work offline from then on.":'Could not load '+DATA_URL+' ('+e.message+'). If you are running the files locally, serve the folder over HTTP rather than opening the file directly.');
+addEventListener('hashchange',()=>{if(!D)return;if(routePeriod()){Object.keys(TS).forEach(k=>delete TS[k]);calc()}view()});
 // table controls (delegated): search box, column headers, paging, rows per page, mobile sort menu
 const dtOf=el=>{const w=el.closest&&el.closest('.dt');return w&&w.dataset.t};
 document.addEventListener('input',e=>{if(!e.target.classList.contains('dtq'))return;const id=dtOf(e.target);TS[id].q=e.target.value;TS[id].page=0;dtDraw(id)});
@@ -135,7 +153,7 @@ const applyPeriodInput=(t,refocus)=>{
  if(isDateBox(t)&&((t.validity&&t.validity.badInput)||t.value===CUS[t.id==='cs'?'start':'end']))return;   // half-typed date, or nothing changed
  const o=[...document.querySelectorAll('#app details')].map(d=>d.open);
  if(t.id==='per'){PER=t.value;if(PER==='custom'&&!CUS.start)Object.assign(CUS,customDefaults())}else CUS[t.id==='cs'?'start':'end']=t.value;
- Object.keys(TS).forEach(k=>delete TS[k]);calc();view();
+ syncUrl();Object.keys(TS).forEach(k=>delete TS[k]);calc();view();
  document.querySelectorAll('#app details').forEach((d,i)=>d.open=!!o[i]);
  if(refocus){const n=document.getElementById(t.id);if(n)n.focus()}};
 document.addEventListener('keydown',e=>{const t=e.target;if(!isDateBox(t))return;
@@ -149,6 +167,7 @@ const setPMode=m=>{
   const cur=perOf(PER),ds=cur?D.events.map(e=>e.date).filter(d=>inPeriod(cur,d)).sort():[],last=ds.at(-1);
   if(m==='months'){const ml=monthList();PER=last?'m:'+last.slice(0,7):ml.length?perKey(ml[0]):'all'}
   else{const p=last?periodFor(D,last):null,pl=periodList(D);PER=p?p.start:pl.length?pl[0].start:'all'}}
+ syncUrl();
  const o=[...document.querySelectorAll('#app details')].map(d=>d.open);
  Object.keys(TS).forEach(k=>delete TS[k]);calc();view();
  document.querySelectorAll('#app details').forEach((d,i)=>d.open=!!o[i])};
