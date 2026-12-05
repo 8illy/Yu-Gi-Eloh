@@ -1,5 +1,5 @@
 <!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Yu-Gi-Eloh!</title><link rel=manifest href="manifest.webmanifest"><meta name=theme-color content="#151e2f"><link rel=apple-touch-icon href="icons/icon-192.png"><meta name=mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-capable content=yes><link rel=icon href="favicon.ico"><link rel=stylesheet href=style.css><style>@media(max-width:600px){.row.selbar{flex-direction:column;align-items:flex-end}.selbar .seg{order:-1}.selbar .dr{order:1}}.seg{display:inline-flex;border:1px solid rgba(255,255,255,.28);border-radius:8px;overflow:hidden}.seg button{background:transparent;color:inherit;border:0;border-radius:0;padding:.35em .75em;font:inherit;cursor:pointer;opacity:.65}.seg button[aria-pressed=true]{opacity:1;background:rgba(255,255,255,.16);font-weight:600}</style></head><body class=nosel>
-<header><a href="#/"><img class=logo src="logo.png" alt="Yu-Gi-Eloh!"></a><nav><a href="#/">Leaderboard</a><a href="#/events">Events</a><a href="#/winners">Format Winners</a></nav></header>
+<header><a href="#/"><img class=logo src="logo.png" alt="Yu-Gi-Eloh!"></a><nav><a href="#/">Leaderboard</a><a href="#/events">Events</a><a href="#/winners">Format Winners</a><a href="#/packs">Winners Packs</a></nav></header>
 <main id=app>Loading…</main>
 <script src=lib.js?v=2></script>
 <script src=trophies.js?v=1></script>
@@ -55,6 +55,9 @@ const board=()=>sel(1)+hdr()+`<div class="card lb">${tbl(['#','Player','Elo','W�
 // Trophies live in trophies.js (configured in data/config.json -> trophies)
 const trophyCard=id=>{const T=trophies(id);return T.length?`<details class=card open><summary>Trophies</summary><div class=tro>${T.map(t=>`<div class=trophy${t.desc?` title="${esc(t.desc)}"`:''}>${t.svg}<div class=tname>${esc(t.t)}</div><div class=tdate>${fmtDate(t.d)}</div></div>`).join('')}</div></details>`:''};
 
+// Winners packs a player has won: every event with a pack where they finished 1st, all time (the selected format is ignored)
+const packCard=id=>{const L=D.events.filter(e=>{if(!hasPack(e))return false;const w=e.standings.find(s=>s.r===1);return w&&w.p===id}).sort((a,b)=>b.date.localeCompare(a.date));
+ return L.length?`<details class=card open><summary>Winners packs</summary><div class=wpk>${L.map(e=>`<div class=trophy>${packImg(e)}<a class=pkc href="#/event/${esc(e.id)}"><span class=tname>${esc(evName(e))}</span><span class=tdate>${fmtDate(e.date)}</span></a></div>`).join('')}</div></details>`:''};
 function player(id){const p=S.P[id];if(!p)return'Unknown player';
  const st=(v,k)=>`<div><b>${v}</b><small>${k}</small></div>`;
  const card=(q,X,all)=>`<div class="card stats"><div class=lft><span class=big>${Math.round(q.elo)}</span><small>${X.list.includes(q)?`${all?'All-time Elo':'Elo'}, rank ${X.list.indexOf(q)+1} of ${X.list.length}`:all?'No events yet':'No events in this period'}</small></div>${X.list.includes(q)?`<div title="Highest Elo reached"><b>${peak(q,X)}</b><small>highest Elo</small></div>`:''}${st(wl(q),'wins–losses')}${st(q.dl,'double losses')}${st(q.byes,'byes')}${st(wr(q),'win rate')}${st(q.firsts,'1st places')}${st(q.events,'events')}</div>`;
@@ -65,18 +68,25 @@ function player(id){const p=S.P[id];if(!p)return'Unknown player';
  const ed={};S.matches.forEach(m=>{if(m.p1===id&&m.d1!=null)ed[m.event]=(ed[m.event]||0)+m.d1;if(m.p2===id&&m.d2!=null)ed[m.event]=(ed[m.event]||0)+m.d2});
  const evs=S.events.filter(e=>e.standings.some(s=>s.p==id)).reverse().map(e=>{const s=e.standings.find(s=>s.p==id);return{v:[Date.parse(e.date),evName(e),s.r,S.pts[e.id][id],ed[e.id]||0],c:[fmtDate(e.date),evl(e),s.r,S.pts[e.id][id],dchip(ed[e.id])||'–']}});
  return sel()+`<div class=hero>${av(p)}<div class=who><h2><span>${esc(p.name)}</span></h2><div class=panels>${PER==='all'?'':card(p,S,0)}${card(SA.P[id],SA,1)}</div></div></div>
- ${trophyCard(id)}<details class="card h2h"><summary>Head to head</summary>${dt('ph:'+id,[{t:'Opponent'},{t:'W',a:'r'},{t:'L',a:'r'},{t:'Win %',a:'r'}],h2h,{size:10,sort:0,dir:1})}</details>
+ ${trophyCard(id)}${packCard(id)}<details class="card h2h"><summary>Head to head</summary>${dt('ph:'+id,[{t:'Opponent'},{t:'W',a:'r'},{t:'L',a:'r'},{t:'Win %',a:'r'}],h2h,{size:10,sort:0,dir:1})}</details>
  <details class=card><summary>Events</summary>${dt('pe:'+id,[{t:'Date'},{t:'Event'},{t:'Place',a:'r'},{t:'Pts',a:'r'},{t:'Elo',a:'r'}],evs,{size:10})}</details>
  <details class="card mh"><summary>Match History</summary>${dt('pm:'+id,[{t:'Date'},{t:'Opponent'},{t:'Result'},{t:'Event'}],hist,{size:20})}</details>`}
 
 const events=()=>`<div class=card>${dt('events',[{t:'Date'},{t:'Event'},{t:'Players',a:'r'},{t:'Winner',a:'r'}],[...D.events].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const w=e.standings.find(s=>s.r===1),wn=w&&S.P[w.p]?S.P[w.p].name:'';return{v:[Date.parse(e.date),evName(e),e.standings.length,wn],c:[fmtDate(e.date),evl(e),e.standings.length,w?plr(w.p):'']}}),{size:25})}</div>`;
+
+// Winners packs: an event with a "winnersPack" key (a card id, the same kind of id as an avatar) gave a special pack to its winner
+const hasPack=e=>e.winnersPack!=null&&String(e.winnersPack).trim()!=='';
+const packImg=e=>`<img class=pack src="${esc(CFG.avatar(String(e.winnersPack).trim()))}" alt="Winners pack card" loading=lazy onerror="this.style.visibility='hidden'">`;
+const packs=()=>{const L=D.events.filter(hasPack);
+ return `<div class=card><h2>Winners Packs</h2>`+(L.length?dt('packs',[{t:'Date'},{t:'Event'},{t:'Winner'},{t:'Card'}],L.sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const w=e.standings.find(s=>s.r===1),wn=w&&S.P[w.p]?S.P[w.p].name:'';
+  return{v:[Date.parse(e.date),evName(e),wn,String(e.winnersPack)],c:[fmtDate(e.date),evl(e),w?pl(w.p):'',packImg(e)]}}),{size:25}):'<p>No events with a winners pack yet.</p>')+`</div>`};
 
 const mr=(m,o)=>m.result==='bye'?`<span class="l win"><span class=w>${pl(m.p1)}</span></span><span>vs</span><span class=r>${byep(true)}</span>`:`<span class="l ${m.result=='p1'?'win':''}"><span class=w>${pl(m.p1)}${dchip(o&&o.d1)}</span></span><span>vs</span><span class="r ${m.result=='p2'?'win':''}"><span class="w rv">${plr(m.p2)}${dchip(o&&o.d2)}</span></span>${m.result=='dl'?'<i>double loss</i>':''}`;
 function event(id){const e=D.events.find(e=>e.id===id);if(!e)return'Unknown event';
  const dv=dvFor(e),ed={};
  if(dv)dv.matches.filter(m=>m.event===e.id).forEach(m=>{if(m.d1!=null)ed[m.p1]=(ed[m.p1]||0)+m.d1;if(m.d2!=null)ed[m.p2]=(ed[m.p2]||0)+m.d2});
  const st=(v,k)=>`<div><b>${v}</b><small>${k}</small></div>`;
- return `<div class=card><h2>${esc(evName(e))}${e.rated===false?'<small>unrated</small>':''}</h2><div class=stats>${st(e.standings.length,'players')}${st(e.rounds.length,'rounds')}${st(fmtDate(e.date),'date')}${st(periodFor(D,e.date)?periodLabel(periodFor(D,e.date)):'None','format')}</div></div><div class=card><h3>Final standings</h3>${tbl(['#','Player','Pts','Elo'],[...e.standings].sort((a,b)=>a.r-b.r).map(s=>[s.r,pl(s.p),SA.pts[e.id][s.p],dv?dchip(ed[s.p])||'–':'']),2)}</div>`+
+ return `<div class=card><h2>${esc(evName(e))}${e.rated===false?'<small>unrated</small>':''}</h2><div class="stats evs">${st(e.standings.length,'players')}${st(e.rounds.length,'rounds')}${st(fmtDate(e.date),'date')}${st(periodFor(D,e.date)?periodLabel(periodFor(D,e.date)):'None','format')}${hasPack(e)?`<div class=packst>${packImg(e)}<small>winners pack</small></div>`:''}</div></div><div class=card><h3>Final standings</h3>${tbl(['#','Player','Pts','Elo'],[...e.standings].sort((a,b)=>a.r-b.r).map(s=>[s.r,pl(s.p),SA.pts[e.id][s.p],dv?dchip(ed[s.p])||'–':'']),2)}</div>`+
  e.rounds.map((rd,i)=>`<details class=card><summary>Round ${i+1} <small>${esc(rd.phase||'')}</small></summary>${rd.matches.map((m,j)=>`<div class=m>${mr(m,dv&&dv.mx[`${e.id}:${i}:${j}`])}</div>`).join('')}</details>`).join('')}
 
 // Format Winners: the #1 player of every finished format (players level on the same rounded Elo share it)
@@ -103,7 +113,7 @@ const winners=()=>{const today=new Date().toISOString().slice(0,10),done=perList
   return L.filter(x=>Math.round(x.elo)===top).map(x=>`<a class=wcard href="#/player/${x.id}"><span class=wframe>${av(x)}</span><span class=wplate><small>${esc(periodLabel(p))} winner</small><b>${esc(x.name)}</b><span class=welo>Elo ${top}</span></span></a>`)});
  return `<div class=row style="justify-content:space-between;align-items:center"><h2>Format Winners</h2>${modeToggle()}</div>`+(cards.length?`<div class=wgrid>${cards.join('')}</div>`:`<div class=card>No ${PMODE==='months'?'months':'formats'} have finished yet.</div>`)};
 function view(){const[,pg,id]=location.hash.split('/');
- $('#app').innerHTML=(OFFLINE_SINCE?`<div class="card offline">You're offline. Showing the data last saved on this device${OFFLINE_SINCE>1?` (${fmtDate(new Date(OFFLINE_SINCE).toISOString().slice(0,10))})`:''}.</div>`:'')+(CONFIG_ERROR?`<div class="card err">${esc(CONFIG_ERROR)}</div>`:'')+(pg==='player'?player(id):pg==='event'?event(decodeURIComponent(id)):pg==='events'?events():pg==='winners'?winners():board());document.querySelectorAll('.dt').forEach(el=>dtDraw(el.dataset.t));scrollTo(0,0)}
+ $('#app').innerHTML=(OFFLINE_SINCE?`<div class="card offline">You're offline. Showing the data last saved on this device${OFFLINE_SINCE>1?` (${fmtDate(new Date(OFFLINE_SINCE).toISOString().slice(0,10))})`:''}.</div>`:'')+(CONFIG_ERROR?`<div class="card err">${esc(CONFIG_ERROR)}</div>`:'')+(pg==='player'?player(id):pg==='event'?event(decodeURIComponent(id)):pg==='events'?events():pg==='winners'?winners():pg==='packs'?packs():board());document.querySelectorAll('.dt').forEach(el=>dtDraw(el.dataset.t));scrollTo(0,0)}
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 loadData().then(d=>{D=d;SA=derive(d);calcPT();const ps=perList();PER=ps.length?perKey(ps[0]):'all';calc();view()}).catch(e=>$('#app').textContent=navigator.onLine===false?"You're offline and this device has no saved copy of the data yet. Connect once, open the app, and it will work offline from then on.":'Could not load '+DATA_URL+' ('+e.message+'). If you are running the files locally, serve the folder over HTTP rather than opening the file directly.');

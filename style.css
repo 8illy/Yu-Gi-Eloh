@@ -159,3 +159,16 @@ th.sortable:hover{color:var(--acc)}
 .t8note{color:var(--mut);font-size:.9rem;border:1px dashed var(--line);border-radius:8px;padding:.5rem .75rem}
 body.t8open{overflow:hidden}
 @media(max-width:700px){[data-top8]{display:none}}   /* the Top 8 graphic is for desktop screens; no button on phones */
+/* Winners packs: the card image in the list and on the event page */
+.pack{display:block;width:120px;height:auto;border-radius:6px;border:1px solid var(--line);background:var(--line)}
+.stats .packst small{margin-top:.2rem}
+.stats .packst .pack{width:auto;height:64px}
+@media(max-width:700px){.pack{width:84px}.stats .packst .pack{height:56px}}
+/* Winners packs on a player page: square card art with the event name and date underneath (a link to the event) */
+.wpk{display:flex;flex-wrap:wrap;gap:1rem}
+.wpk .pack{width:130px;height:130px;object-fit:cover;border-radius:8px}
+.pkc{display:block;text-decoration:none;color:inherit}
+.pkc .tname{text-decoration:underline}
+.pkc .tdate{display:block}
+.pkc:hover .tname,.pkc:focus-visible .tname{border-color:var(--acc);color:var(--acc)}
+.stats.evs{align-items:flex-end}   /* event page: line the labels up along the bottom, so the taller winners pack card doesn't push its label out of line */
