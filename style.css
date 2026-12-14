@@ -165,7 +165,7 @@ body.t8open{overflow:hidden}
 .stats .packst .pack{width:auto;height:64px}
 @media(max-width:700px){.pack{width:84px}.stats .packst .pack{height:56px}}
 /* Winners packs on a player page: square card art with the event name and date underneath (a link to the event) */
-.wpk{display:flex;flex-wrap:wrap;gap:1rem}
+.wpk{display:flex;flex-wrap:nowrap;gap:1rem}
 .wpk .pack{width:130px;height:130px;object-fit:cover;border-radius:8px}
 .pkc{display:block;text-decoration:none;color:inherit}
 .pkc .tname{text-decoration:underline}
